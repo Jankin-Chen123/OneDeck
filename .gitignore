@@ -1,0 +1,16 @@
+node_modules/
+dist/
+release/
+*.log
+test-output/
+*.mycards
+*.onedeck
+*.lnk
+*.mycards.tmp
+*.onedeck.tmp
+.env
+.env.*
+*.pem
+*.key
+Thumbs.db
+.DS_Store

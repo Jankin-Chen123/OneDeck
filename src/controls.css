@@ -1,0 +1,538 @@
+/* Light surfaces for anchored controls, shared by the editor and settings. */
+.choice,
+.issuer-field {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 41px;
+  padding: 0 11px;
+  border-radius: 11px;
+  border: 1px solid #dce3ee;
+  background: white;
+  color: #212c44;
+  font-size: 14px;
+  font-weight: 470;
+  box-shadow: 0 1px 2px #1d315604;
+  transition:
+    border-color 160ms,
+    box-shadow 160ms,
+    background-color 160ms,
+    transform 160ms var(--out);
+}
+.choice:active {
+  transform: scale(0.985);
+}
+.choice:focus-visible,
+.choice[data-popup-open],
+.issuer-field:focus-within {
+  outline: 0;
+  border-color: #7f9fff;
+  box-shadow: 0 0 0 3px #3568ff17;
+}
+.choice[data-popup-open],
+.issuer-field:has([aria-expanded='true']) {
+  background: #fafdff;
+}
+.choice-label {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.choice .down,
+.issuer-trigger {
+  width: 17px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #7f8ba0;
+}
+.choice .down svg,
+.issuer-trigger svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2;
+  transition:
+    transform 200ms var(--out),
+    color 160ms;
+}
+.choice[data-popup-open] .down svg,
+.issuer-field:has([aria-expanded='true']) .issuer-trigger svg {
+  transform: rotate(180deg);
+  color: var(--blue);
+}
+.issuer-field {
+  padding: 0;
+  gap: 0;
+}
+.fields .issuer-field input,
+.fields .issuer-field input:focus {
+  height: 100%;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: 0;
+  min-width: 0;
+  flex: 1;
+}
+.issuer-trigger {
+  width: 38px;
+  height: 100%;
+  border-radius: 10px;
+}
+.setting-row .choice {
+  width: 145px;
+}
+.target .choice {
+  width: min(78%, 265px);
+}
+.float-position,
+.hint-position {
+  z-index: 80;
+  outline: 0;
+}
+.float-surface {
+  width: max(var(--anchor-width), 192px);
+  max-width: var(--available-width);
+  border-radius: 15px;
+  background: #fff;
+  border: 1px solid #e2e8f1;
+  outline: none;
+  overflow: hidden;
+  box-shadow:
+    0 2px 4px #15254306,
+    0 6px 14px #1a31560b,
+    0 18px 50px -10px #10234528;
+  transform-origin: var(--transform-origin);
+  transition:
+    transform 200ms var(--out),
+    opacity 160ms var(--out);
+}
+.issuer-position .float-surface {
+  width: var(--anchor-width);
+}
+.float-surface[data-starting-style],
+.float-surface[data-ending-style] {
+  opacity: 0;
+  transform: translateY(-3px) scale(0.97);
+}
+.float-surface[data-side='top']:is([data-starting-style], [data-ending-style]) {
+  transform: translateY(3px) scale(0.97);
+}
+.float-surface[data-ending-style] {
+  transition-duration: 125ms;
+}
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: min(305px, calc(var(--available-height) - 4px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #d9e1ee transparent;
+  padding: 5px;
+  outline: none;
+}
+.choice-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 0 10px;
+  min-height: 39px;
+  flex-shrink: 0;
+  user-select: none;
+  border-radius: 10px;
+  outline: none;
+  color: #3d4860;
+  font-size: 13.5px;
+  font-weight: 460;
+  transition:
+    background-color 125ms,
+    color 125ms,
+    transform 125ms var(--out);
+}
+.choice-item[data-selected] {
+  background: #edf3ff;
+  color: #2757dd;
+  font-weight: 590;
+}
+.choice-item[data-highlighted] {
+  background: #f2f5fa;
+  color: #1c3a79;
+}
+.choice-item[data-highlighted][data-selected] {
+  background: #e2ebff;
+  color: #2455df;
+}
+.choice-item:active {
+  transform: scale(0.98);
+}
+.option-glyph,
+.choice .option-glyph {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.8;
+  color: #73849e;
+  flex-shrink: 0;
+}
+.choice-item[data-selected] .option-glyph {
+  color: #416df0;
+}
+.item-check {
+  display: grid;
+  place-items: center;
+}
+.item-check svg,
+.checked {
+  width: 16px;
+  height: 16px;
+  color: var(--blue);
+  stroke-width: 2.5;
+}
+.choice-face {
+  display: block;
+  width: 33px;
+  aspect-ratio: 1.58;
+  flex-shrink: 0;
+  border-radius: 4px;
+  background-size: cover;
+  background-position: center;
+}
+.scheme {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 20px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px #dae1ed;
+  font-size: 10px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.scheme svg {
+  width: 21px;
+  height: 18px;
+  fill: #29429a;
+  stroke: none;
+}
+.scheme[data-scheme='Visa'] svg {
+  width: 25px;
+  height: 24px;
+  margin-top: -2px;
+}
+.scheme[data-scheme='American Express'] {
+  background: #237bc2;
+}
+.scheme[data-scheme='American Express'] svg {
+  fill: white;
+}
+.scheme[data-scheme='其他'] svg {
+  fill: none;
+  stroke: #8090a8;
+  stroke-width: 1.7;
+  width: 15px;
+}
+.scheme[data-scheme='银联'] {
+  background: linear-gradient(105deg, #cc2737 34%, #14649c 34% 64%, #158d87 64%);
+  color: white;
+  box-shadow: none;
+}
+.scheme[data-scheme='Discover'] {
+  color: #e57c15;
+}
+.twins {
+  height: 12px;
+  width: 12px;
+  border-radius: 50%;
+  background: #f33735;
+  box-shadow: 7px 0 #ffad1b;
+  transform: translateX(-3px);
+}
+.issuer-logo {
+  background: #202b41;
+  border-radius: 8px;
+  width: 48px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.issuer-logo .mark {
+  font-size: 14px;
+  width: 40px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.issuer-logo .mark img {
+  width: auto;
+  max-width: 39px;
+  height: 18px;
+  object-position: center;
+}
+.issuer-list .choice-item {
+  min-height: 45px;
+}
+.issuer-list:empty,
+.issuer-empty:empty {
+  display: none;
+}
+.issuer-empty {
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 13px 15px;
+  color: #687891;
+}
+.hint-bubble {
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 480;
+  color: #fff;
+  background: #202a3f;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px #17243d26;
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 125ms,
+    transform 160ms var(--out);
+  pointer-events: none;
+}
+.hint-bubble[data-starting-style],
+.hint-bubble[data-ending-style] {
+  opacity: 0;
+  transform: translateY(3px) scale(0.96);
+}
+.hint-bubble[data-instant] {
+  transition-duration: 0ms;
+}
+.top-inner nav {
+  position: relative;
+}
+.top-inner nav .on:after {
+  display: none;
+}
+.nav-mark {
+  position: absolute;
+  pointer-events: none;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 1px;
+  transform-origin: left center;
+  background: var(--blue);
+  transition: transform 250ms var(--drawer);
+}
+.views {
+  position: relative;
+  isolation: isolate;
+}
+.views:before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 4px);
+  border-radius: 9px;
+  background: #fff;
+  box-shadow:
+    0 1px 4px #18264f18,
+    0 1px 2px #18264f09;
+  transition: transform 250ms var(--drawer);
+}
+.views[data-grid='true']:before {
+  transform: translateX(calc(100% + 2px));
+}
+.views .icon.chosen {
+  box-shadow: none;
+  background: none;
+}
+.icon,
+.pager .icon,
+.btn,
+.logo-choice,
+.brand-button,
+.filters button,
+.mode-options button {
+  transition:
+    transform 160ms var(--out),
+    color 160ms,
+    box-shadow 160ms,
+    background-color 160ms,
+    border-color 160ms;
+}
+.icon svg,
+.btn svg,
+.logo-choice svg,
+nav button svg {
+  transition:
+    transform 200ms var(--out),
+    stroke 160ms,
+    fill 160ms;
+}
+.icon:active,
+.pager .icon:active {
+  transform: scale(0.9);
+  background: #dce7ff;
+}
+.icon:active svg,
+.btn:active svg {
+  transform: scale(0.92);
+}
+.row-tools .icon.copied {
+  background: #e3f9ef;
+  color: #008158;
+}
+.row-tools .icon.revealed {
+  background: #edf3ff;
+  color: var(--blue);
+}
+.star svg {
+  transition:
+    transform 250ms var(--out),
+    fill 150ms,
+    stroke 150ms;
+}
+.bank-line .icon[aria-expanded='true'] {
+  background: #edf3ff;
+  color: var(--blue);
+}
+.bank-line .icon[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.row-tools .icon.copied svg,
+.swatches button[aria-pressed='true'] svg {
+  animation: tick-in 0.2s var(--out);
+}
+.star.active svg {
+  animation: star-in 0.25s var(--out);
+}
+@keyframes tick-in {
+  from {
+    opacity: 0.3;
+    transform: scale(0.9) rotate(-12deg);
+  }
+  60% {
+    transform: scale(1.13) rotate(2deg);
+  }
+}
+@keyframes star-in {
+  0% {
+    transform: scale(0.9) rotate(-10deg);
+  }
+  55% {
+    transform: scale(1.21) rotate(9deg);
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
+@keyframes panel-in {
+  from {
+    opacity: 0.15;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.library {
+  animation: panel-in 0.25s var(--out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .choice:not([data-popup-open]):hover,
+  .issuer-field:not(:focus-within):hover {
+    background: #fafcff;
+    border-color: #b8c9e6;
+  }
+  .choice:hover .down,
+  .issuer-trigger:hover,
+  .icon:not(.copied):hover {
+    color: #315ff5;
+  }
+  .top-actions .icon:nth-child(2):hover svg {
+    transform: rotate(33deg);
+  }
+  .top-actions .icon:first-child:hover svg {
+    transform: translateY(-1px) rotate(-6deg);
+  }
+  .top-actions .add:hover svg {
+    transform: rotate(90deg);
+  }
+  .main-actions .btn:first-child:hover svg {
+    transform: rotate(-12deg);
+  }
+  .main-actions .btn:last-child:hover svg {
+    transform: translate(1px, -1px);
+  }
+  .modal-top .icon:hover svg {
+    transform: rotate(90deg);
+  }
+  .row-tools .icon:not(.copied):hover svg,
+  nav button:not(.on):hover svg {
+    transform: translateY(-1px);
+  }
+  .pager > .icon:first-child:hover svg {
+    transform: translateX(-2px);
+  }
+  .pager > .icon:last-of-type:hover svg,
+  .logo-choice:hover svg {
+    transform: translateX(2px);
+  }
+  .star:hover svg {
+    transform: scale(1.09) rotate(7deg);
+  }
+  .pager > .icon:hover {
+    box-shadow: 0 2px 7px #2e589e15;
+    border-color: #c8d7fa;
+  }
+  .icon:not(.copied):not(.chosen):hover {
+    background: #eaf0ff;
+  }
+}
+@media (max-height: 880px) and (min-width: 761px) {
+  .fields .choice,
+  .issuer-field {
+    height: 37px;
+  }
+}
+@media (max-width: 520px) {
+  .choice {
+    font-size: 13px;
+    gap: 6px;
+    padding: 0 8px;
+  }
+  .target .choice {
+    width: 75%;
+  }
+  .choice-item {
+    min-height: 41px;
+  }
+  .scheme {
+    width: 27px;
+  }
+  .choice .option-glyph {
+    width: 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon:hover svg,
+  .btn:hover svg,
+  nav button:hover svg,
+  .logo-choice:hover svg {
+    transform: none !important;
+  }
+}
