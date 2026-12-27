@@ -1,15 +1,19 @@
-import { BillingFields } from './Billing'
+import './billing.css'
 import { billingOf, billingKeys, type Billing } from './model'
 import { CreditCard, MapPin } from 'lucide-react'
 import { Choice, IssuerField, networkChoices, typeChoices, cardChoices } from './Controls'
-import { useRef, useContext, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useRef, useContext, useState, type ReactNode } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
-import { Check, Eye, EyeOff, ImagePlus, LockKeyhole, Upload, X } from 'lucide-react'
+import { Check, Eye, EyeOff, LockKeyhole, Plus, Trash2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { artStyle, artworks, grouped, schemes, types, type Card } from './model'
 import { Assets, LogoChooser, matchBrand } from './Library'
-import { Crop } from './Crop'
+import { LocalImage } from './LocalImage'
+import { imageHint } from './images'
 import { Face } from './Card'
+import { fieldError, maxFields, type RecoveryField } from './vault'
+
+const BillingFields = lazy(() => import('./Billing'))
 
 export function Modal({
   title,
@@ -50,16 +54,36 @@ export function Password({
   action,
   busy,
   info,
+  mode,
+  fields = [],
 }: {
-  submit: (pass: string) => void
+  submit: (pass: string, rows: RecoveryField[]) => void
   creating?: boolean
   action: string
   busy: boolean
   info?: string
+  mode?: 'offer' | 'setup' | 'reset' | 'change'
+  fields?: string[]
 }) {
+  const resetting = mode === 'reset'
   const [pass, setPass] = useState(''),
     [repeat, setRepeat] = useState(''),
     [show, setShow] = useState(false)
+  const [enabled, setEnabled] = useState(!!mode && mode !== 'offer')
+  const [visible, setVisible] = useState(false)
+  const [rows, setRows] = useState(() =>
+    (fields.length ? fields : ['', '']).map((name, id) => ({ id, name, value: '' })),
+  )
+  const nextId = useRef(rows.length)
+  function edit(id: number, patch: Partial<RecoveryField>) {
+    setRows((items) => items.map((row) => (row.id === id ? { ...row, ...patch } : row)))
+  }
+  const toggleValues = (
+    <button type="button" className="recovery-link" onClick={() => setVisible(!visible)}>
+      {visible ? <EyeOff /> : <Eye />}
+      {visible ? '隐藏内容' : '显示内容'}
+    </button>
+  )
   return (
     <form
       className="password"
@@ -67,15 +91,41 @@ export function Password({
         e.preventDefault()
         if (creating && pass.trim().length < 10) return void toast.error('请使用至少 10 位的主密码')
         if (creating && repeat !== pass) return void toast.error('两次输入的密码不一致')
-        submit(pass)
+        const error = enabled && fieldError(rows)
+        if (error) return void toast.error(error)
+        submit(pass, enabled ? rows : [])
       }}
     >
       {info && <p>{info}</p>}
+      {resetting && (
+        <div className="recovery-fields">
+          <div className="recovery-heading">
+            <b>辅助信息</b>
+            {toggleValues}
+          </div>
+          {rows.map(({ id, name, value }, i) => (
+            <label key={id}>
+              {name}
+              <input
+                autoFocus={i === 0}
+                required
+                autoComplete="off"
+                spellCheck={false}
+                type={visible ? 'text' : 'password'}
+                value={value}
+                maxLength={256}
+                placeholder="输入设置时的内容"
+                onChange={(e) => edit(id, { value: e.target.value })}
+              />
+            </label>
+          ))}
+        </div>
+      )}
       <label>
-        主密码
+        {resetting ? '新主密码' : '主密码'}
         <div className="pass-input">
           <input
-            autoFocus
+            autoFocus={!resetting}
             required
             type={show ? 'text' : 'password'}
             placeholder={creating ? '至少 10 位，请妥善保管' : '输入主密码'}
@@ -96,7 +146,7 @@ export function Password({
       </label>
       {creating && (
         <label>
-          确认主密码
+          {resetting ? '确认新主密码' : '确认主密码'}
           <input
             required
             type={show ? 'text' : 'password'}
@@ -108,58 +158,84 @@ export function Password({
           />
         </label>
       )}
+      {mode && !resetting && (
+        <>
+          {(mode === 'offer' || fields.length > 0) && (
+            <label className="recovery-check">
+              <input
+                type="checkbox"
+                checked={enabled}
+                onChange={(e) => setEnabled(e.target.checked)}
+              />
+              {mode === 'offer' ? '设置辅助信息，用于忘记密码时验证身份' : '启用辅助信息找回密码'}
+            </label>
+          )}
+          {enabled ? (
+            <div className="recovery-fields">
+              <div className="recovery-heading">
+                <b>自定义辅助信息</b>
+                {toggleValues}
+              </div>
+              {rows.map(({ id, name, value }, i) => (
+                <div className="recovery-row" key={id}>
+                  <label>
+                    {i === 0 && '字段名'}
+                    <input
+                      required
+                      aria-label={'字段名 ' + (i + 1)}
+                      autoComplete="off"
+                      placeholder={i === 0 ? '如 姓名' : i === 1 ? '如 出生日期' : '自定义名称'}
+                      maxLength={48}
+                      value={name}
+                      onChange={(e) => edit(id, { name: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    {i === 0 && '字段值'}
+                    <input
+                      required
+                      aria-label={'字段值 ' + (i + 1)}
+                      type={visible ? 'text' : 'password'}
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="填写内容"
+                      maxLength={256}
+                      value={value}
+                      onChange={(e) => edit(id, { value: e.target.value })}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="icon"
+                    aria-label={'删除字段 ' + (i + 1)}
+                    disabled={rows.length === 1}
+                    onClick={() => setRows(rows.filter((row) => row.id !== id))}
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
+              ))}
+              {rows.length < maxFields && (
+                <button
+                  className="recovery-link add-field"
+                  type="button"
+                  onClick={() => setRows([...rows, { id: nextId.current++, name: '', value: '' }])}
+                >
+                  <Plus />
+                  添加字段
+                </button>
+              )}
+            </div>
+          ) : (
+            fields.length > 0 && <p>保存后将移除所有辅助信息，忘记主密码时将无法重设。</p>
+          )}
+        </>
+      )}
       <button className="primary btn full" disabled={busy}>
         <LockKeyhole />
-        {busy ? '处理中…' : action}
+        {busy ? '处理中…' : mode === 'setup' && !enabled ? '确认移除辅助信息' : action}
       </button>
     </form>
-  )
-}
-export function UploadArt({ update }: { update: (art: string) => void }) {
-  const input = useRef<HTMLInputElement>(null)
-  const [bitmap, setBitmap] = useState<ImageBitmap>()
-  const dismiss = () => {
-    bitmap?.close()
-    setBitmap(undefined)
-  }
-  return (
-    <>
-      <input
-        hidden
-        type="file"
-        ref={input}
-        accept="image/png,image/jpeg,image/webp,image/avif"
-        onChange={async (e) => {
-          const file = e.target.files?.[0]
-          e.target.value = ''
-          if (file)
-            try {
-              if (
-                file.size > 15 * 1024 * 1024 ||
-                !['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.type)
-              )
-                throw Error()
-              setBitmap(await createImageBitmap(file))
-            } catch {
-              toast.error('图片无法读取，请选择 15 MB 以内的 JPG、PNG、WebP 或 AVIF 图片')
-            }
-        }}
-      />
-      <button className="btn secondary upload" type="button" onClick={() => input.current?.click()}>
-        <ImagePlus />
-        上传卡面
-      </button>
-      {bitmap && (
-        <Crop
-          bitmap={bitmap}
-          onCancel={dismiss}
-          onDone={(v) => {
-            dismiss()
-            update(v)
-          }}
-        />
-      )}
-    </>
   )
 }
 export function ArtPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -168,8 +244,9 @@ export function ArtPicker({ value, onChange }: { value: string; onChange: (v: st
     <div className="picker">
       <div className="swatch-header">
         <b>{artworks.find((a) => a[0] === value)?.[1] || '自定义卡面'}</b>
-        <UploadArt update={onChange} />
+        <LocalImage kind="art" onChange={onChange} />
       </div>
+      <p className="image-hint">{imageHint('art')}</p>
       <div className="swatches">
         {[...assets.map((a) => [a.src, a.name]), ...artworks].map(([id, title]) => (
           <button
@@ -253,14 +330,14 @@ export function Editor({
   close,
   save,
   busy,
-  isDemo,
+  needsPassword,
 }: {
   initial: Card
   edit: boolean
   close: () => void
   save: (card: Card) => void
   busy: boolean
-  isDemo: boolean
+  needsPassword: boolean
 }) {
   const [c, set] = useState(initial)
   const [billing, setBilling] = useState(false)
@@ -281,7 +358,8 @@ export function Editor({
             toast.error(reason)
           }
           if (!c.bank.trim()) return invalid('请输入发卡机构')
-          if (c.number.length < 12 || c.number.length > 19) return invalid('卡号应为 12 到 19 位数字')
+          if (c.number.length < 12 || c.number.length > 19)
+            return invalid('卡号应为 12 到 19 位数字')
           if (c.expiry && !/^(0[1-9]|1[0-2])\/\d{2}$/.test(c.expiry))
             return invalid('有效期请填写 MM/YY')
           if (c.cvv && !/^\d{3,4}$/.test(c.cvv)) return invalid('安全码应为 3 或 4 位数字')
@@ -331,10 +409,12 @@ export function Editor({
             </button>
           </div>
           {billing ? (
-            <BillingFields
-              card={c}
-              update={(b: Billing) => set({ ...c, address: b.line1, billing: b })}
-            />
+            <Suspense fallback={<span className="explain">正在加载账单地址…</span>}>
+              <BillingFields
+                card={c}
+                update={(b: Billing) => set({ ...c, address: b.line1, billing: b })}
+              />
+            </Suspense>
           ) : (
             <div className="field-panel card-fields">
               <label>
@@ -344,7 +424,9 @@ export function Editor({
                   value={c.bank}
                   onChange={(bank) => {
                     const b = matchBrand(bank)
-                    const own = custom.find((a) => a.name.toLowerCase() === bank.trim().toLowerCase())
+                    const own = custom.find(
+                      (a) => a.name.toLowerCase() === bank.trim().toLowerCase(),
+                    )
                     set({
                       ...c,
                       bank,
@@ -464,7 +546,7 @@ export function Editor({
             </div>
           )}
           <button className="btn primary full" disabled={busy}>
-            {isDemo ? '下一步，设置主密码' : edit ? '保存修改' : '保存卡片'}
+            {needsPassword ? '下一步，设置主密码' : edit ? '保存修改' : '保存卡片'}
           </button>
         </div>
       </form>

@@ -16,26 +16,6 @@ export interface Card {
 }
 export const schemes = ['Visa', 'Mastercard', '银联', 'American Express', 'JCB', 'Discover', '其他']
 export const types = ['信用卡', '借记卡', '预付卡', '虚拟卡']
-export const demo: Card[] = [
-  ['Bybit', '5555555555552018', 'm0', 'Mastercard', '信用卡'],
-  ['KAST', '4111111111118320', 'glass', 'Visa', '虚拟卡'],
-  ['Gate', '5555555555556291', 'dune', 'Mastercard', '信用卡'],
-  ['Infini', '4111111111113568', 'forest', 'Visa', '借记卡'],
-  ['Bitget', '4111111111114829', 'tide', 'Visa', '虚拟卡'],
-].map(([bank, number, art, network, type], i) => ({
-  bank,
-  number,
-  art,
-  network,
-  type,
-  id: String(i),
-  holder: 'LI MING',
-  expiry: ['12/29', '03/31', '08/30', '10/30', '09/29'][i],
-  cvv: ['215', '832', '106', '375', '682'][i],
-  favorite: i === 4,
-  address: '',
-  note: '',
-}))
 export function emptyCard(art = 'tide'): Card {
   return {
     id: crypto.randomUUID(),

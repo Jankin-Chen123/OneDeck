@@ -5,6 +5,7 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'onedeck-e2e-'))
 const packaged = process.argv.includes('--packaged')
+const { version } = JSON.parse(fs.readFileSync('package.json', 'utf8'))
 const pass = 'Wallet-test-901',
   pan = '4111111111111111'
 const wallet = path.join(profile, 'wallet.mycards')
@@ -22,7 +23,10 @@ async function start() {
   const args = ['--user-data-dir=' + profile, '--disable-gpu']
   app = await electron.launch(
     packaged
-      ? { args, executablePath: path.resolve('release/v1.2.1/win-unpacked/OneDeck.exe') }
+      ? {
+          args,
+          executablePath: path.resolve('release', 'v' + version, 'win-unpacked', 'OneDeck.exe'),
+        }
       : { args: ['.', ...args] },
   )
   p = await app.firstWindow()
@@ -63,25 +67,21 @@ async function unlock(password) {
 }
 try {
   await start()
-  await p.locator('.front').waitFor()
-  await shot('desktop')
-  await click('网格视图')
-  assert.equal(await p.locator('.grid button').count(), 5)
-  await shot('grid')
-  await p.locator('.grid button').first().click()
-  await p.locator('.front button').click()
-  await p.locator('.turned').waitFor()
-  await shot('back')
-  await click('下一张')
-  assert.equal(await p.locator('.bank-title h2').innerText(), 'Infini')
-  await click('上一张')
-  await click('更换卡面')
-  await click('琉璃紫')
-  await shot('art')
-  await click('应用卡面')
-  await p.locator('.search input').fill('8320')
-  assert.equal(await p.locator('.bank-title h2').innerText(), 'KAST')
-  await click('清除搜索')
+  await p.getByText('添加你的第一张卡片').waitFor()
+  assert.equal(await p.locator('.title span').innerText(), '0')
+  assert.equal(await p.locator('.slot, .grid button').count(), 0)
+  assert(!fs.existsSync(wallet))
+  await button('从备份恢复').waitFor()
+  await shot('empty')
+  await click('收藏')
+  await p.getByText('还没有收藏的卡片').waitFor()
+  await click('返回卡包')
+  await click('添加卡片')
+  await p.getByPlaceholder('银行或品牌名称').fill('Unsaved')
+  await p.keyboard.press('Control+l')
+  await p.getByText('添加你的第一张卡片').waitFor()
+  await p.locator('.modal').waitFor({ state: 'hidden' })
+  assert(!fs.existsSync(wallet))
   await click('素材库')
   await shot('library')
   await p.locator('.filters button').nth(1).click()
@@ -89,9 +89,13 @@ try {
   assert.equal(await p.locator('.logos .asset-tile').count(), 52)
   const broken = await p
     .locator('.logos img')
-    .evaluateAll((all) => all.filter((img) => !img.complete || !img.naturalWidth).map((img) => img.src))
+    .evaluateAll((all) =>
+      all.filter((img) => !img.complete || !img.naturalWidth).map((img) => img.src),
+    )
   assert.deepEqual(broken, [])
-  await p.locator('.library').screenshot({ path: path.join(output, 'all-brands.png'), scale: 'css' })
+  await p
+    .locator('.library')
+    .screenshot({ path: path.join(output, 'all-brands.png'), scale: 'css' })
   await p.locator('.asset-tile').filter({ hasText: 'Bybit' }).first().click()
   assert.equal(await p.getByPlaceholder('银行或品牌名称').inputValue(), 'Bybit')
   await click('关闭')
@@ -132,7 +136,7 @@ try {
   assert.equal(await p.getByPlaceholder('Postal code').inputValue(), '00123')
   await click('下一步，设置主密码')
   await p.locator('.password input').first().fill(pass)
-  await p.locator('.password input').last().fill(pass)
+  await p.getByPlaceholder('再次输入主密码').fill(pass)
   await click('加密并保存卡片')
   await p.getByText('已在本机加密保存').waitFor()
   assert(!fs.readFileSync(wallet, 'utf8').includes('TestBank'))
@@ -206,6 +210,16 @@ try {
   await click('New Brand')
   await p.locator('.style-column .mark-upload img').waitFor()
   await p.getByPlaceholder('0000 0000 0000 0000').fill('4242424242424242')
+  await click('账单地址')
+  await p.getByLabel('国家或地区', { exact: true }).fill('Benin')
+  await p
+    .locator('.place-list .choice-label')
+    .filter({ hasText: /^Benin$/ })
+    .click()
+  await p.getByPlaceholder('City', { exact: true }).fill('Example City')
+  await p.getByLabel('省 / 州', { exact: true }).fill('Iowa')
+  await p.locator('.region-position .choice-item').filter({ hasText: 'Iowa' }).click()
+  assert.equal(await p.getByLabel('国家或地区', { exact: true }).inputValue(), 'Benin')
   await click('保存卡片')
   await p.locator('.bank-title h2').getByText('New Brand').waitFor()
   await click('编辑卡片')
@@ -215,6 +229,24 @@ try {
   await p.locator('.modal').waitFor({ state: 'hidden' })
   assert.equal(await p.locator('.front .mark').count(), 0)
   await shot('two')
+  await click('网格视图')
+  assert.equal(await p.locator('.grid button').count(), 2)
+  await shot('grid')
+  await p.locator('.grid button').first().click()
+  await p.locator('.front button').click()
+  await p.locator('.turned').waitFor()
+  await shot('back')
+  await click('下一张')
+  assert.equal(await p.locator('.bank-title h2').innerText(), 'Updated')
+  await click('上一张')
+  await click('更换卡面')
+  await click('琉璃紫')
+  await shot('art')
+  await click('应用卡面')
+  await p.locator('.modal').waitFor({ state: 'hidden' })
+  await p.locator('.search input').fill('1111')
+  assert.equal(await p.locator('.bank-title h2').innerText(), 'Updated')
+  await click('清除搜索')
   await click('设置')
   await click('修改主密码')
   await p.locator('.password input').fill(pass)
@@ -226,14 +258,23 @@ try {
   await click('更新主密码')
   await p.getByText('主密码已更新').waitFor()
   await click('锁定卡包 (Ctrl+L)')
+  await app.close()
+  await start()
   await unlock(newPass)
   await p.locator('.bank-title h2').getByText('New Brand').waitFor()
+  await p.locator('summary').click()
+  await click('复制完整地址')
+  assert.equal(
+    await app.evaluate(({ clipboard }) => clipboard.readText()),
+    'Example City, Iowa\nBenin',
+  )
+  await p.locator('summary').click()
   await click('素材库')
   await p.locator('.filters button').last().click()
   assert.equal(await p.locator('.asset-tile').count(), 3)
   assert.deepEqual(err, [])
   console.log(
-    'PASS: 7-part billing, country lookup, province lookup, leading zero, copy fields, restore, deck, flip, grid, gallery, search, change skin, 52 logos, preset to card, local art crop, SVG upload and reuse, password change, new vault, ciphertext, copy/clear, lock, wrong password, unlock, favorite, edit, backup, restart, delete, restore',
+    'PASS: empty first launch, 7-part billing, country lookup, province lookup, cross-country billing, leading zero, copy fields, restore, deck, flip, grid, gallery, search, change skin, 52 logos, preset to card, local art crop, SVG upload and reuse, password change, new vault, ciphertext, copy/clear, lock, wrong password, unlock, favorite, edit, backup, restart, delete, restore',
   )
 } catch (e) {
   if (p && !p.isClosed()) {

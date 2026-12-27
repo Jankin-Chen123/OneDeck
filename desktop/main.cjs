@@ -5,6 +5,9 @@ const { pathToFileURL } = require('node:url')
 const home = path.join(__dirname, '../dist/index.html')
 let win, recent, timer
 app.setName('OneDeck')
+app.commandLine.appendSwitch('disable-background-networking')
+app.commandLine.appendSwitch('disable-component-update')
+app.commandLine.appendSwitch('dns-prefetch-disable')
 // Keep the original vault and single-instance lock across the rename.
 if (!app.commandLine.hasSwitch('user-data-dir')) {
   app.setPath('userData', path.join(app.getPath('appData'), 'MyCards'))
@@ -33,17 +36,20 @@ async function start() {
         throw Error('无效页面')
       return fn(...args)
     })
-  handle('load', async () => {
+  async function load() {
     try {
       return await fs.readFile(file, 'utf8')
     } catch (e) {
       if (e.code === 'ENOENT') return null
       throw e
     }
-  })
-  handle('save', async (data) => {
+  }
+  handle('load', load)
+  handle('save', async (data, expected) => {
     if (typeof data !== 'string' || data.length > 100 * 1024 * 1024 || !JSON.parse(data).box)
       throw Error('无效数据或文件过大')
+    const current = await load()
+    if ((current ? JSON.parse(current).iv : null) !== expected) throw Error('卡包已更改，请重新解锁')
     await fs.writeFile(file + '.tmp', data, { flush: true })
     await fs.rename(file + '.tmp', file)
   })
@@ -66,10 +72,13 @@ async function start() {
   handle('clear', clearCopy)
   session.defaultSession.setPermissionRequestHandler((_web, _permission, callback) => callback(false))
   session.defaultSession.setPermissionCheckHandler(() => false)
-  session.defaultSession.webRequest.onBeforeRequest(
-    { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
-    (_, cb) => cb({ cancel: true }),
-  )
+  // Only packaged resources and in-memory image previews belong to this session.
+  const assets = pathToFileURL(path.dirname(home) + path.sep).href
+  session.defaultSession.enableNetworkEmulation({ offline: true })
+  session.defaultSession.webRequest.onBeforeRequest(({ url }, cb) => {
+    const local = url.startsWith(assets) || url.startsWith('data:') || url.startsWith('blob:')
+    cb({ cancel: !local })
+  })
   win = new BrowserWindow({
     width: 1340,
     height: 920,

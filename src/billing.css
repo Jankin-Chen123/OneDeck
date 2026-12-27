@@ -159,3 +159,24 @@
     font-size: 13px;
   }
 }
+
+.region-position .float-surface {
+  width: max(var(--anchor-width), min(330px, 100vw - 24px));
+}
+.region-position .choice-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: 7px;
+}
+.region-note:not(:empty) {
+  padding: 10px 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #61718c;
+}
+.region-position .place-list:empty {
+  padding: 0;
+}
+.region-position .region-note:not(:empty) ~ .place-list {
+  max-height: min(305px, calc(var(--available-height) - 64px));
+}

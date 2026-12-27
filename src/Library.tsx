@@ -1,10 +1,12 @@
-import { createContext, useContext, useRef, useState } from 'react'
-import { Check, ChevronRight, ImagePlus, Search, Trash2, Upload } from 'lucide-react'
-import { toast } from 'sonner'
-import { Modal, UploadArt } from './Dialogs'
+import { createContext, useContext, useState } from 'react'
+import { Check, ChevronRight, ImagePlus, Search, ShieldCheck, Trash2 } from 'lucide-react'
+import { LocalImage } from './LocalImage'
+import { imageHint, imageSpecs } from './images'
+import { Modal } from './Dialogs'
 import { artStyle, artworks, type Card } from './model'
 
 export type Asset = { kind: 'art' | 'logo'; name: string; src: string }
+const logoAdvice = `自动等比缩放，推荐透明背景。方形图标建议 ${imageSpecs.logo.height} × ${imageSpecs.logo.height} px。`
 export const Assets = createContext<Asset[]>([])
 export const brands = [
   ['bybit', 'Bybit', 'm0'],
@@ -148,59 +150,6 @@ export function collect(cards: Card[], assets: Asset[]) {
     }
   return list
 }
-export function UploadLogo({ onChange }: { onChange: (src: string, name: string) => void }) {
-  const input = useRef<HTMLInputElement>(null)
-  return (
-    <>
-      <input
-        type="file"
-        hidden
-        ref={input}
-        accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml"
-        onChange={async (e) => {
-          const file = e.target.files?.[0]
-          e.target.value = ''
-          if (!file) return
-          let url = ''
-          try {
-            if (
-              file.size > 8 * 1024 * 1024 ||
-              !['image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/svg+xml'].includes(
-                file.type,
-              )
-            )
-              throw Error()
-            const img = new Image()
-            img.src = url = URL.createObjectURL(file)
-            await img.decode()
-            if (!img.naturalWidth || !img.naturalHeight) throw Error()
-            const canvas = document.createElement('canvas')
-            const s = Math.min(
-              900 / img.naturalWidth,
-              420 / img.naturalHeight,
-              file.type === 'image/svg+xml' ? 10 : 1,
-            )
-            canvas.width = Math.max(1, Math.round(img.naturalWidth * s))
-            canvas.height = Math.max(1, Math.round(img.naturalHeight * s))
-            canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
-            onChange(
-              canvas.toDataURL('image/webp', 0.98),
-              file.name.replace(/\.[^.]+$/, '').slice(0, 40),
-            )
-          } catch {
-            toast.error('请选择 8 MB 内的 PNG、SVG、WebP、JPG 或 AVIF 标志')
-          } finally {
-            if (url) URL.revokeObjectURL(url)
-          }
-        }}
-      />
-      <button className="btn secondary upload" type="button" onClick={() => input.current?.click()}>
-        <Upload />
-        上传 Logo
-      </button>
-    </>
-  )
-}
 export function LogoChooser({
   card,
   onChange,
@@ -246,15 +195,25 @@ export function LogoChooser({
                 onChange={(e) => search(e.target.value)}
               />
             </div>
-            <UploadLogo onChange={(src, name) => choose(src, name)} />
+            <LocalImage kind="logo" onChange={(src, name) => choose(src, name)} />
           </div>
+          <p className="image-hint">
+            {imageHint('logo')}
+            <br />
+            {logoAdvice}
+          </p>
           <div className="mode-options">
             {[
               ['auto', '自动匹配'],
               ['text', '仅显示名称'],
               ['none', '隐藏标志'],
             ].map(([id, name]) => (
-              <button type="button" aria-pressed={id === picked} key={id} onClick={() => choose(id)}>
+              <button
+                type="button"
+                aria-pressed={id === picked}
+                key={id}
+                onClick={() => choose(id)}
+              >
                 {name}
               </button>
             ))}
@@ -281,7 +240,7 @@ export function LogoChooser({
                 </button>
               ))}
           </div>
-          <p className="logo-help">可上传透明 PNG、SVG 或 WebP。保存卡片后，可在素材库中复用。</p>
+          <p className="logo-help">图片仅在本机处理，保存卡片后可在素材库中复用。</p>
         </Modal>
       )}
     </>
@@ -312,15 +271,29 @@ export function Library({
   return (
     <>
       <div className="lib-upload">
-        <UploadLogo onChange={(src, name) => setPending({ src, name, kind: 'logo' })} />
-        <UploadArt update={(src) => setPending({ src, kind: 'art', name: '我的卡面' })} />
+        <LocalImage kind="logo" onChange={(src, name) => setPending({ src, name, kind: 'logo' })} />
+        <LocalImage kind="art" onChange={(src, name) => setPending({ src, name, kind: 'art' })} />
       </div>
+      <details className="image-guide">
+        <summary>
+          <ShieldCheck />
+          图片仅在本机处理<span>查看导入规格</span>
+        </summary>
+        <p>
+          <b>卡面</b>
+          {imageHint('art')}。可铺满卡面，也可保留全图。
+        </p>
+        <p>
+          <b>Logo</b>
+          {imageHint('logo')}。{logoAdvice}
+        </p>
+      </details>
       <div className="lib-tools">
         <div className="filters">
           {[
             ['art', '卡面', artworks.length],
             ['brand', '品牌 Logo', brands.length],
-            ['mine', '我的上传', assets.length],
+            ['mine', '我的素材', assets.length],
           ].map(([id, title, count]) => (
             <button
               key={id}
@@ -380,12 +353,15 @@ export function Library({
       {!matches.length && (
         <div className="empty">
           <ImagePlus />
-          <h2>{q ? '没有匹配的素材' : '上传卡面或 Logo 后，即可在这里复用'}</h2>
+          <h2>{q ? '没有匹配的素材' : '导入卡面或 Logo 后，即可在这里复用'}</h2>
         </div>
       )}
       {pending && (
         <Modal title="保存素材" close={() => setPending(undefined)}>
-          <div className="asset-preview" style={artStyle(pending.kind === 'art' ? pending.src : 'silk')}>
+          <div
+            className="asset-preview"
+            style={artStyle(pending.kind === 'art' ? pending.src : 'silk')}
+          >
             {pending.kind === 'logo' && <BrandMark brand={pending.src} />}
           </div>
           <label>

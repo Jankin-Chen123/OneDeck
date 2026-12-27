@@ -13,7 +13,6 @@ import {
   Ellipsis,
   Eye,
   EyeOff,
-  Info,
   LockKeyhole,
   Pencil,
   RotateCw,
@@ -231,7 +230,6 @@ export function Details({
   remove,
   fav,
   toggle,
-  demo,
   top,
   settings,
   isTop,
@@ -242,7 +240,6 @@ export function Details({
   remove: () => void
   fav: () => void
   toggle: () => void
-  demo: boolean
   top: () => void
   settings: () => void
   isTop: boolean
@@ -326,18 +323,9 @@ export function Details({
         </div>
       </article>
       <button className="status" onClick={settings}>
-        {demo ? (
-          <>
-            <Info />
-            示例卡包 · 数据仅供体验
-          </>
-        ) : (
-          <>
-            <ShieldCheck />
-            已在本机加密保存
-            <LockKeyhole />
-          </>
-        )}
+        <ShieldCheck />
+        已在本机加密保存
+        <LockKeyhole />
       </button>
     </div>
   )

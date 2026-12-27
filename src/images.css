@@ -1,0 +1,73 @@
+.image-guide {
+  margin: -14px 0 22px;
+  color: #606e86;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.image-guide summary {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+.image-guide summary svg {
+  width: 16px;
+  height: 16px;
+  color: #368071;
+}
+.image-guide summary span {
+  margin-left: 6px;
+  color: var(--blue);
+}
+.image-guide summary span::after {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 3px 3px 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.image-guide[open] summary span::after {
+  transform: rotate(225deg) translate(-2px, -2px);
+}
+.image-guide p {
+  margin: 5px 0 0 22px;
+}
+.image-guide b {
+  display: inline-block;
+  min-width: 46px;
+  color: var(--text);
+}
+.modal .image-hint,
+.modal .crop-size,
+.modal .fit-hint {
+  font-size: 12px;
+  line-height: 1.65;
+  color: #626f86;
+}
+.picker .image-hint {
+  margin: -6px 0 12px;
+}
+.logo-search + .image-hint {
+  margin-top: 10px;
+}
+.modal .crop-size {
+  margin: -9px 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+.crop-size span {
+  display: block;
+  color: #966010;
+}
+.crop[data-fit='true'] {
+  cursor: default;
+  touch-action: auto;
+}
+.modal .fit-hint {
+  margin: 0 0 18px;
+  text-align: center;
+}

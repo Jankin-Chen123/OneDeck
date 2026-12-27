@@ -1,26 +1,9 @@
 import { useState } from 'react'
 import { Autocomplete } from '@base-ui/react/autocomplete'
-import { allCountries } from 'country-region-data'
+import { countries, countryLabels, findCountry, searchPlaces, type Place } from './places'
 import { Check, ChevronDown, Globe2, MapPin } from 'lucide-react'
 import { type Billing, type Card, billingOf } from './model'
-import './billing.css'
 
-const zh = new Intl.DisplayNames(['zh-Hans'], { type: 'region' })
-const en = new Intl.DisplayNames(['en'], { type: 'region' })
-const countries = allCountries
-  .map(([original, code, regions]) => ({
-    name: en.of(code) ?? original,
-    code,
-    local: zh.of(code) ?? original,
-    regions,
-  }))
-  .sort((a, b) => a.name.localeCompare(b.name, 'en'))
-const simplify = (s: string) =>
-  s
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f\s.\-]/g, '')
-    .toLowerCase()
-type Place = { name: string; code: string; local?: string }
 function PlaceField({
   label,
   value,
@@ -38,18 +21,14 @@ function PlaceField({
 }) {
   const [open, toggle] = useState(false)
   const [query, search] = useState('')
-  const q = simplify(query)
-  const matches = items.filter((p) =>
-    [p.name, p.code, p.local ?? ''].some((v) => simplify(v).includes(q)),
-  )
-  if (q) matches.sort((a, b) => Number(simplify(b.code) === q) - Number(simplify(a.code) === q))
+  const { matches, global } = searchPlaces(items, query, world)
   return (
     <Autocomplete.Root
-      items={items}
+      items={global ? matches : items}
       filteredItems={matches}
       itemToStringValue={(p) => p.name}
       value={value}
-      open={open && matches.length > 0}
+      open={open && (matches.length > 0 || (!world && !!query.trim()))}
       onOpenChange={(v, detail) => {
         if (detail.reason !== 'input-change') search('')
         toggle(v)
@@ -79,21 +58,45 @@ function PlaceField({
       </Autocomplete.InputGroup>
       <Autocomplete.Portal>
         <Autocomplete.Positioner
-          className="float-position issuer-position"
+          className={world ? 'float-position issuer-position' : 'float-position region-position'}
+          align="start"
           sideOffset={6}
           collisionPadding={10}
         >
           <Autocomplete.Popup className="float-surface">
+            {!world && !query && items.length > 0 && (
+              <div className="region-note">
+                共 {items.length} 项，输入名称也可搜索其他国家的省州
+              </div>
+            )}
+            {global && matches.length > 0 && (
+              <div className="region-note">其他国家或地区的匹配项，仅填入省 / 州</div>
+            )}
+            {!world && (
+              <Autocomplete.Empty className="region-note">
+                没有匹配项，可直接保存输入的内容
+              </Autocomplete.Empty>
+            )}
             <Autocomplete.List className="choice-list place-list">
               {(p: Place) => (
-                <Autocomplete.Item key={p.name + p.code} value={p} className="choice-item">
-                  {world ? (
+                <Autocomplete.Item
+                  key={p.country + p.code + p.name}
+                  value={p}
+                  className="choice-item"
+                >
+                  {p.code ? (
                     <span className="country-code">{p.code}</span>
                   ) : (
                     <MapPin className="option-glyph" />
                   )}
-                  <span className="choice-label">{p.name}</span>
-                  {p.local && <small>{p.local}</small>}
+                  <span className="choice-label" title={p.name}>
+                    {p.name}
+                  </span>
+                  {global ? (
+                    <small>{countryLabels.get(p.country)}</small>
+                  ) : (
+                    p.local && <small>{p.local}</small>
+                  )}
                   {value === p.name && <Check className="checked" />}
                 </Autocomplete.Item>
               )}
@@ -104,12 +107,15 @@ function PlaceField({
     </Autocomplete.Root>
   )
 }
-export function BillingFields({ card, update }: { card: Card; update: (value: Billing) => void }) {
+export default function BillingFields({
+  card,
+  update,
+}: {
+  card: Card
+  update: (value: Billing) => void
+}) {
   const data = billingOf(card)
-  const country = countries.find((p) =>
-    [p.name, p.local, p.code].some((v) => simplify(v) === simplify(data.country)),
-  )
-  const provinces = (country?.regions ?? []).map(([name, code]) => ({ name, code: code ?? '' }))
+  const country = findCountry(data.country)
   const change = (k: keyof Billing, v: string) => update({ ...data, [k]: v })
   return (
     <div className="billing-fields field-panel">
@@ -117,7 +123,11 @@ export function BillingFields({ card, update }: { card: Card; update: (value: Bi
         <span className="billing-name">
           账单全名
           {card.holder && (
-            <button type="button" aria-label="同持卡人" onClick={() => change('fullName', card.holder)}>
+            <button
+              type="button"
+              aria-label="同持卡人"
+              onClick={() => change('fullName', card.holder)}
+            >
               同持卡人
             </button>
           )}
@@ -176,7 +186,7 @@ export function BillingFields({ card, update }: { card: Card; update: (value: Bi
           <PlaceField
             key={country?.code ?? 'other'}
             label="省 / 州"
-            items={provinces}
+            items={country?.regions ?? []}
             value={data.region}
             placeholder="Province / State"
             update={(v) => change('region', v)}

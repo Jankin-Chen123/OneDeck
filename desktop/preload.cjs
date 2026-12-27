@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('wallet', {
   load: () => ipcRenderer.invoke('load'),
-  save: (data) => ipcRenderer.invoke('save', data),
+  save: (data, expected) => ipcRenderer.invoke('save', data, expected),
   backup: () => ipcRenderer.invoke('backup'),
   copy: (value) => ipcRenderer.invoke('copy', value),
   clear: () => ipcRenderer.invoke('clear'),

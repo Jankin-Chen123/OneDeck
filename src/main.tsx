@@ -25,14 +25,24 @@ import { Library, Assets, collect, brands, type Asset } from './Library'
 import { Face } from './Card'
 import { ArtDialog, Editor, Modal, Password, RestoreFile } from './Dialogs'
 import { Deck, Details, Icon } from './Wallet'
-import { demo, emptyCard, type Card } from './model'
-import { derive, read, write, backup, openVault, seal, type Key } from './vault'
+import { emptyCard, type Card } from './model'
+import {
+  createKey,
+  recoveryFields,
+  type RecoveryField,
+  read,
+  write,
+  backup,
+  openVault,
+  seal,
+  type Key,
+} from './vault'
 import 'bank-logo-iconfont/css/ku-icon.css'
 import '@fontsource-variable/noto-sans-sc/index.css'
 import './style.css'
 import './controls.css'
 
-type Screen = 'boot' | 'error' | 'locked' | 'demo' | 'ready'
+type Screen = 'boot' | 'error' | 'locked' | 'new' | 'ready'
 type Panel =
   | 'removeAsset'
   | 'settings'
@@ -44,7 +54,17 @@ type Panel =
   | 'restore'
   | 'verify'
   | 'change'
+  | 'setupRecovery'
+  | 'reset'
+  | 'unavailable'
   | ''
+type VaultUpdate = {
+  cards: Card[]
+  assets: Asset[]
+  credentials: Key
+  expected: string | null
+  message: string
+}
 type Tab = 'wallet' | 'stars' | 'art'
 function Logo() {
   return (
@@ -56,6 +76,7 @@ function Logo() {
 }
 function App() {
   const [screen, setScreen] = useState<Screen>('boot')
+  const [questions, setQuestions] = useState<string[]>([])
   const [pickedLogo, setPickedLogo] = useState(false)
   const [media, setMedia] = useState<Asset[]>([]),
     [pendingMedia, setPendingMedia] = useState<Asset>()
@@ -82,7 +103,7 @@ function App() {
       setGrid(next)
     }
   }
-  const isDemo = screen === 'demo'
+  const isNew = screen === 'new'
   const filtered = cards.filter(
     (c) =>
       (tab !== 'stars' || c.favorite) &&
@@ -126,7 +147,7 @@ function App() {
     setCards(next)
     select(next.at(-1)?.id || '')
     home()
-    setScreen(credentials ? 'ready' : 'demo')
+    setScreen(credentials ? 'ready' : 'new')
     setPanel('')
     setDraft(undefined)
     setRestore('')
@@ -149,7 +170,7 @@ function App() {
   async function boot() {
     try {
       if (await read()) setScreen('locked')
-      else enter(demo, null)
+      else enter([], null)
     } catch {
       setScreen('error')
     }
@@ -159,19 +180,20 @@ function App() {
     return window.wallet?.onLock(lock)
   }, [])
   useEffect(() => {
+    const shouldLock = screen === 'ready' || !!panel
     const activity = () => {
-      if (Date.now() - idle.current >= minutes * 60000 && (screen === 'ready' || (isDemo && panel)))
-        lock()
+      if (Date.now() - idle.current >= minutes * 60000 && shouldLock) lock()
       idle.current = Date.now()
     }
     const keyboard = (e: KeyboardEvent) => {
       document.body.classList.add('keyboard')
-      if (e.ctrlKey && e.key.toLowerCase() === 'l' && ['demo', 'ready'].includes(screen)) {
+      if (e.ctrlKey && e.key.toLowerCase() === 'l' && (isNew || shouldLock)) {
         e.preventDefault()
         lock()
         return
       }
-      if (panel || !['demo', 'ready'].includes(screen) || document.querySelector('[role=menu]')) return
+      if (panel || !['new', 'ready'].includes(screen) || document.querySelector('[role=menu]'))
+        return
       if (e.key === 'Escape') {
         if (query) {
           setQuery('')
@@ -194,8 +216,7 @@ function App() {
     window.addEventListener('keydown', keyboard)
     window.addEventListener('pointerdown', pointer)
     const timer = setInterval(() => {
-      if ((screen === 'ready' || (isDemo && panel)) && Date.now() - idle.current >= minutes * 60000)
-        lock()
+      if (shouldLock && Date.now() - idle.current >= minutes * 60000) lock()
     }, 1000)
     return () => {
       clearInterval(timer)
@@ -206,7 +227,7 @@ function App() {
   })
   async function run(
     task: (g: number) => Promise<void>,
-    message = '保存失败，请检查本机存储空间后重试',
+    message = '保存失败，请检查存储空间或重新解锁卡包',
   ) {
     if (working.current) return
     const g = generation.current
@@ -229,11 +250,11 @@ function App() {
     assets = collect(next, media),
   ) {
     run(async (g) => {
-      if (key.current) {
-        const data = await seal(next, key.current, assets)
-        if (g !== generation.current) return
-        await write(data)
-      } else if (!isDemo) return
+      const credentials = key.current
+      if (!credentials) return
+      const data = await seal(next, credentials, assets)
+      if (g !== generation.current) return
+      await write(data, credentials, credentials.revision ?? null)
       if (g !== generation.current) return
       setMedia(assets)
       setPendingMedia(undefined)
@@ -257,7 +278,7 @@ function App() {
     setPanel('add')
   }
   function saveCard(c: Card) {
-    if (isDemo) {
+    if (isNew) {
       setDraft(c)
       setPanel('create')
       return
@@ -265,18 +286,66 @@ function App() {
     if (panel === 'add') commit([...cards, c], c.id, '卡片已添加', true)
     else update(c, '修改已保存', true)
   }
-  function create(pass: string) {
+  async function saveUpdate(g: number, update: VaultUpdate) {
+    const { cards: next, credentials, assets, message, expected } = update
+    const data = await seal(next, credentials, assets)
+    if (g !== generation.current) return
+    await write(data, credentials, expected)
+    if (g !== generation.current) return
+    enter(next, credentials, assets)
+    if (pendingMedia) go('art')
+    toast.success(message)
+  }
+  function create(pass: string, rows: RecoveryField[]) {
     run(async (g) => {
-      const credentials = await derive(pass)
       const next = panel === 'change' ? cards : draft ? [draft] : []
       const assets = collect(next, pendingMedia ? [pendingMedia, ...media] : media)
-      const data = await seal(next, credentials, assets)
+      const credentials = await createKey(pass, rows)
       if (g !== generation.current) return
-      await write(data)
+      await saveUpdate(g, {
+        cards: next,
+        assets,
+        credentials,
+        expected: key.current?.revision ?? null,
+        message: panel === 'change' ? '主密码已更新' : '已创建本地加密卡包',
+      })
+    })
+  }
+  function forgot(fields: string[]) {
+    setQuestions(fields)
+    setPanel(fields.length ? 'reset' : 'unavailable')
+  }
+  function updateRecovery(pass: string, rows: RecoveryField[]) {
+    run(async (g) => {
+      const resetting = panel === 'reset'
+      const raw = restore || (await read())
+      if (!raw) throw Error()
+      let vault
+      try {
+        vault = await openVault(resetting ? rows : pass, raw)
+      } catch {
+        if (g === generation.current)
+          toast.error(
+            resetting ? '辅助信息不匹配或卡包文件无法读取' : '主密码不正确或卡包文件无法读取',
+          )
+        return
+      }
       if (g !== generation.current) return
-      enter(next, credentials, assets)
-      if (pendingMedia) go('art')
-      toast.success(panel === 'change' ? '主密码已更新' : '已创建本地加密卡包')
+      const credentials = await createKey(pass, rows)
+      if (g !== generation.current) return
+      await saveUpdate(g, {
+        cards: vault.cards,
+        assets: vault.assets,
+        credentials,
+        expected: (restore ? key.current : vault.credentials)?.revision ?? null,
+        message: resetting
+          ? restore
+            ? '已恢复备份并重设主密码'
+            : '主密码已重设'
+          : rows.length
+            ? '辅助信息已保存'
+            : '辅助信息已移除',
+      })
     })
   }
   function unlock(pass: string) {
@@ -290,7 +359,7 @@ function App() {
           setPanel('change')
           return
         }
-        if (restore) await write(raw)
+        if (restore) await write(raw, credentials, key.current?.revision ?? null)
         if (g === generation.current) enter(next, credentials, assets)
       },
       restore ? '恢复失败，请检查备份文件、主密码和存储空间' : '主密码不正确或卡包文件无法读取',
@@ -304,7 +373,7 @@ function App() {
   }
   function pickBrand(logo: string, name: string, skin?: string) {
     setPickedLogo(true)
-    if (!current || isDemo) {
+    if (!current) {
       setDraft({ ...emptyCard(skin), bank: name, logo })
       setPanel('add')
       return
@@ -317,7 +386,7 @@ function App() {
       toast.info('素材已在库中')
       return
     }
-    if (isDemo) {
+    if (isNew) {
       setPendingMedia(a)
       setDraft(undefined)
       setPanel('create')
@@ -327,6 +396,34 @@ function App() {
     setRestore(data)
     setPanel('restore')
   }
+  const fields = key.current?.recovery?.fields
+  const recoveryDialog =
+    panel === 'reset' ? (
+      <Modal title="重设主密码" close={close}>
+        <Password
+          creating
+          mode="reset"
+          fields={questions}
+          submit={updateRecovery}
+          action={restore ? '确认恢复并重设主密码' : '重设主密码并解锁'}
+          busy={busy}
+          info={
+            restore
+              ? '填写导出备份时设置的辅助信息。确认后，备份将替换本机卡包。'
+              : '填写全部辅助信息，大小写和日期格式需与设置时一致。重设后会保留卡片和素材。'
+          }
+        />
+      </Modal>
+    ) : panel === 'unavailable' ? (
+      <Modal title="尚未设置辅助信息" close={close}>
+        <div className="settings">
+          <p>请先用原主密码解锁卡包，再到「设置」中添加辅助信息，供下次忘记密码时使用。</p>
+          <button className="btn primary" onClick={close}>
+            返回解锁
+          </button>
+        </div>
+      </Modal>
+    ) : null
   if (screen === 'boot') return null
   if (screen === 'error')
     return (
@@ -345,13 +442,21 @@ function App() {
         <div className="lock-box">
           <LockKeyhole />
           <h1>卡包已锁定</h1>
-          <Unlock busy={busy} unlock={unlock} showDemo={() => enter(demo, null)} />
+          <Unlock
+            key={generation.current}
+            busy={busy}
+            unlock={unlock}
+            forgot={forgot}
+            onEmpty={() => enter([], null)}
+          />
         </div>
+        {recoveryDialog}
       </div>
     )
   const heading = tab === 'art' ? '素材库' : tab === 'stars' ? '我的收藏' : '我的卡包'
   return (
     <Assets.Provider value={media}>
+      {recoveryDialog}
       <header className="top">
         <div className="top-inner">
           <button className="home-link" onClick={home}>
@@ -378,17 +483,23 @@ function App() {
             ))}
           </nav>
           <div className="top-actions">
-            <Icon label="锁定卡包 (Ctrl+L)" onClick={lock}>
-              <LockKeyhole />
-            </Icon>
+            {!isNew && (
+              <Icon label="锁定卡包 (Ctrl+L)" onClick={lock}>
+                <LockKeyhole />
+              </Icon>
+            )}
             <Icon label="设置" onClick={() => setPanel('settings')}>
               <Settings />
             </Icon>
-            <i />
-            <button className="btn primary add" onClick={() => startAdd()}>
-              <Plus />
-              添加卡片
-            </button>
+            {(tab !== 'wallet' || cards.length > 0) && (
+              <>
+                <i />
+                <button className="btn primary add" onClick={() => startAdd()}>
+                  <Plus />
+                  添加卡片
+                </button>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -398,7 +509,7 @@ function App() {
             <h1>{heading}</h1>
             {tab !== 'art' && <span>{filtered.length}</span>}
           </div>
-          {tab !== 'art' ? (
+          {tab !== 'art' && cards.length > 0 ? (
             <div className="controls">
               <div className="search">
                 <Search />
@@ -427,7 +538,11 @@ function App() {
                 )}
               </div>
               <div className="views" data-grid={grid}>
-                <Icon cls={!grid ? 'chosen' : ''} label="堆叠视图" onClick={() => changeView(false)}>
+                <Icon
+                  cls={!grid ? 'chosen' : ''}
+                  label="堆叠视图"
+                  onClick={() => changeView(false)}
+                >
                   <Layers />
                 </Icon>
                 <Icon cls={grid ? 'chosen' : ''} label="网格视图" onClick={() => changeView(true)}>
@@ -451,7 +566,11 @@ function App() {
           <section className="empty">
             {query ? <SearchX /> : tab === 'stars' ? <Star /> : <CreditCard />}
             <h2>
-              {query ? '没有匹配的卡片' : tab === 'stars' ? '还没有收藏的卡片' : '添加你的第一张卡片'}
+              {query
+                ? '没有匹配的卡片'
+                : tab === 'stars'
+                  ? '还没有收藏的卡片'
+                  : '添加你的第一张卡片'}
             </h2>
             {query ? (
               <button className="btn secondary" onClick={() => setQuery('')}>
@@ -462,10 +581,13 @@ function App() {
                 返回卡包
               </button>
             ) : (
-              <button className="btn primary" onClick={() => startAdd()}>
-                <Plus />
-                添加卡片
-              </button>
+              <div className="empty-actions">
+                <button className="btn primary" onClick={() => startAdd()}>
+                  <Plus />
+                  添加卡片
+                </button>
+                {isNew && <RestoreFile load={beginRestore} />}
+              </div>
             )}
           </section>
         ) : grid ? (
@@ -513,7 +635,6 @@ function App() {
                 )
               }
               toggle={() => setFlip(!flip)}
-              demo={isDemo}
               top={() =>
                 commit([...cards.filter((c) => c !== active), active], active.id, '已设为首张卡')
               }
@@ -530,7 +651,7 @@ function App() {
           close={close}
           save={saveCard}
           busy={busy}
-          isDemo={isDemo}
+          needsPassword={isNew}
         />
       )}
       {panel === 'art' && draft && (
@@ -561,11 +682,14 @@ function App() {
             <div className="info-box">
               <ShieldCheck />
               <div>
-                <b>{isDemo ? '正在体验示例卡包' : '本地加密卡包'}</b>
+                <b>{isNew ? '尚未创建本地卡包' : '本地加密卡包'}</b>
+                <p>卡片、图片和地址都在本机处理，无需联网，不会上传。</p>
                 <p>
-                  {isDemo
-                    ? '示例卡片仅供体验，修改只在本次会话生效。添加自己的卡片时即可设置主密码。'
-                    : '本机使用 AES-256-GCM 加密。主密码无法找回，请妥善保管并定期导出加密备份。'}
+                  {isNew
+                    ? '添加第一张卡片时设置主密码，卡片和素材会加密保存在本机。'
+                    : fields
+                      ? '已设置辅助信息。忘记主密码时，可在锁定页填写全部字段来重设密码。'
+                      : '尚未设置辅助信息。添加后，忘记主密码时可以验证身份并重设密码。'}
                 </p>
               </div>
             </div>
@@ -581,11 +705,15 @@ function App() {
                 }}
               />
             </label>
-            {!isDemo && (
+            {!isNew && (
               <>
                 <button className="btn secondary" onClick={() => setPanel('verify')}>
                   <KeyRound />
                   修改主密码
+                </button>
+                <button className="btn secondary" onClick={() => setPanel('setupRecovery')}>
+                  <ShieldCheck />
+                  {fields ? '管理辅助信息' : '设置辅助信息'}
                 </button>
                 <button
                   className="btn secondary"
@@ -601,11 +729,11 @@ function App() {
               </>
             )}
             <RestoreFile load={beginRestore} />
-            <button className="btn primary" onClick={isDemo ? () => startAdd() : lock}>
-              {isDemo ? (
+            <button className="btn primary" onClick={isNew ? () => startAdd() : lock}>
+              {isNew ? (
                 <>
                   <Plus />
-                  添加个人卡片
+                  添加卡片
                 </>
               ) : (
                 <>
@@ -614,12 +742,6 @@ function App() {
                 </>
               )}
             </button>
-            <p className="hint">
-              左右方向键切卡，按 / 搜索，Ctrl + L 锁定。
-              {window.wallet
-                ? '复制的内容将在 30 秒后从当前剪贴板清除，剪贴板历史可能保留副本。'
-                : '浏览器版请手动清理剪贴板。'}
-            </p>
           </div>
         </Modal>
       )}
@@ -627,7 +749,8 @@ function App() {
         <Modal title="删除素材" close={close}>
           {cards.some((c) => c[pendingMedia.kind] === pendingMedia.src) ? (
             <p>
-              这份素材仍有卡片在使用。请先为这些卡片更换{pendingMedia.kind === 'art' ? '卡面' : '标志'}。
+              这份素材仍有卡片在使用。请先为这些卡片更换
+              {pendingMedia.kind === 'art' ? '卡面' : '标志'}。
             </p>
           ) : (
             <>
@@ -684,13 +807,14 @@ function App() {
         <Modal title="设置主密码" close={close}>
           <Password
             creating
+            mode="offer"
             action={pendingMedia ? '加密并保存素材' : '加密并保存卡片'}
             submit={create}
             busy={busy}
             info={
               pendingMedia
                 ? '自定义素材和卡片将保存在同一个加密卡包中。请妥善保管主密码。'
-                : '只将这张卡存入个人卡包，其他示例卡不会保留。主密码无法找回，请妥善保管。'
+                : undefined
             }
           />
           {!pendingMedia && (
@@ -706,14 +830,36 @@ function App() {
           <Password submit={unlock} action="下一步" busy={busy} />
         </Modal>
       )}
+      {panel === 'setupRecovery' && (
+        <Modal title={fields ? '管理辅助信息' : '设置辅助信息'} close={close}>
+          <Password
+            mode="setup"
+            fields={fields}
+            submit={updateRecovery}
+            action="保存辅助信息"
+            busy={busy}
+            info={
+              fields
+                ? '原字段值不会显示。请输入当前主密码，并重新填写所有要保留的字段值。'
+                : undefined
+            }
+          />
+        </Modal>
+      )}
       {panel === 'change' && (
         <Modal key="change" title="设置新主密码" close={close}>
           <Password
             creating
+            mode={fields ? 'change' : undefined}
+            fields={fields}
             submit={create}
             action="更新主密码"
             busy={busy}
-            info="现有备份仍需使用原主密码打开。"
+            info={
+              fields
+                ? '请重新填写要保留的辅助信息，也可以设置新值。旧备份仍使用导出时的密码和辅助信息。'
+                : '现有备份仍需使用原主密码打开。'
+            }
           />
         </Modal>
       )}
@@ -721,14 +867,23 @@ function App() {
         <Modal title="恢复加密卡包" close={close}>
           <Password
             submit={unlock}
-            action={isDemo ? '恢复备份' : '确认替换并恢复'}
+            action={isNew ? '恢复备份' : '确认替换并恢复'}
             busy={busy}
             info={
-              isDemo
+              isNew
                 ? '输入导出备份时使用的主密码。'
                 : '恢复将替换本机所有卡片。请先确保已备份当前卡包，再输入备份的主密码。'
             }
           />
+          {recoveryFields(restore).length > 0 && (
+            <button
+              className="recovery-link full"
+              disabled={busy}
+              onClick={() => forgot(recoveryFields(restore))}
+            >
+              使用辅助信息重设备份密码
+            </button>
+          )}
         </Modal>
       )}
     </Assets.Provider>
@@ -737,24 +892,30 @@ function App() {
 function Unlock({
   busy,
   unlock,
-  showDemo,
+  forgot,
+  onEmpty,
 }: {
   busy: boolean
   unlock: (s: string) => void
-  showDemo: () => void
+  onEmpty: () => void
+  forgot: (fields: string[]) => void
 }) {
-  const [exists, set] = useState<boolean | null>(null)
+  const [status, set] = useState<string[] | null>(null)
   useEffect(() => {
     read()
-      .then((v) => set(!!v))
-      .catch(() => toast.error('卡包读取失败'))
+      .then((v) => (v ? set(recoveryFields(v)) : onEmpty()))
+      .catch(() => {
+        set([])
+        toast.error('卡包读取失败，请检查卡包文件')
+      })
   }, [])
-  return exists === null ? null : exists ? (
-    <Password submit={unlock} action="解锁卡包" busy={busy} />
-  ) : (
-    <button className="btn primary full" onClick={showDemo}>
-      打开示例卡包
-    </button>
+  return status === null ? null : (
+    <>
+      <Password submit={unlock} action="解锁卡包" busy={busy} />
+      <button className="recovery-link" disabled={busy} onClick={() => forgot(status)}>
+        忘记密码？
+      </button>
+    </>
   )
 }
 createRoot(document.getElementById('root')!).render(

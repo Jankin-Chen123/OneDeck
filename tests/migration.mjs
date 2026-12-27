@@ -56,9 +56,18 @@ try {
   await p.locator('.password input').fill(pass)
   await click('解锁卡包')
   await p.locator('.bank-title h2').getByText('Migration Test').waitFor()
+  await app.close()
+  const { version } = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+  await start('v' + version, 'OneDeck')
+  await p.locator('.password input').fill(pass)
+  await click('解锁卡包')
+  await p.locator('.bank-title h2').getByText('Migration Test').waitFor()
   await click('设置')
   const picker = p.locator('input[type=file]')
-  assert.deepEqual((await picker.getAttribute('accept')).split(',').sort(), ['.mycards', '.onedeck'])
+  assert.deepEqual((await picker.getAttribute('accept')).split(',').sort(), [
+    '.mycards',
+    '.onedeck',
+  ])
   await picker.setInputFiles(backup)
   await p.locator('.password input').fill(pass)
   await click('确认替换并恢复')
@@ -66,7 +75,9 @@ try {
   await p.locator('summary').click()
   assert.equal(await p.locator('.bill-body strong').first().textContent(), old)
   assert.equal(await p.locator('.bill-body strong').last().textContent(), 'A1B 2C3')
-  console.log('PASS MyCards 1.1.0 -> 1.2.0 -> OneDeck 1.2.1, unlock and legacy backup restore')
+  console.log(
+    'PASS MyCards 1.1.0 -> 1.2.0 -> OneDeck 1.2.1 -> current, unlock and legacy backup restore',
+  )
 } finally {
   if (app) await app.close().catch(() => {})
   if (profile.startsWith(path.join(os.tmpdir(), 'mycards-upgrade-')))

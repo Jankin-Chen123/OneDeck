@@ -868,6 +868,12 @@ kbd {
 .empty {
   min-height: 50vh;
 }
+.empty-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
 .empty > svg,
 .lock-box > svg {
   width: 43px;
@@ -893,6 +899,92 @@ kbd {
 }
 .lock-box .password {
   width: 100%;
+}
+.recovery-link {
+  color: #3159d8;
+  font-size: 14px;
+  font-weight: 550;
+  gap: 6px;
+  min-height: 26px;
+}
+.recovery-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.password + .recovery-link.full {
+  margin-top: 15px;
+}
+.recovery-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 15px;
+  border-radius: 14px;
+  background: #f3f6fd;
+}
+.recovery-heading, .recovery-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+}
+.recovery-heading b {
+  font-size: 14px;
+  font-weight: 620;
+}
+.recovery-fields .recovery-link {
+  font-size: 13px;
+}
+.recovery-fields svg {
+  width: 16px;
+  height: 16px;
+}
+.recovery-fields label {
+  overflow-wrap: anywhere;
+}
+.recovery-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 28px;
+  align-items: end;
+}
+.recovery-row .icon {
+  width: 28px;
+  height: 41px;
+}
+.recovery-row .icon:disabled {
+  cursor: default;
+  opacity: 0.3;
+}
+.recovery-row .icon:enabled:hover {
+  color: #cb2a42;
+}
+.add-field {
+  justify-self: start;
+}
+@media (max-width: 410px) {
+  .recovery-fields {
+    padding: 11px;
+  }
+  .recovery-row {
+    gap: 6px;
+  }
+  .recovery-row input {
+    padding: 0 7px;
+    font-size: 13px;
+  }
+}
+.recovery-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+}
+.recovery-check input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  accent-color: var(--blue);
 }
 .overlay {
   position: fixed;
@@ -1139,8 +1231,7 @@ select:focus {
   width: 17px;
   height: 17px;
 }
-.explain,
-.settings p.hint {
+.explain {
   color: #7a849b;
   font-size: 12px;
   line-height: 1.65;
